@@ -1,0 +1,17 @@
+# Files outside routeprog/ that the preregistration cites, and hashes of files too large to copy.
+# FREEZE_SHA256SUMS hashes the files under routeprog/ named here.
+
+# prereg/context/PLAN_v6_public.md
+#   = the project plan ../v6/PLAN_v6.md (sha256 b9fc15379360a5779a251ea54c8595c10ecedf69da1d520ec1c47cc811140bfb,
+#     confirmed by user 2026-11-27) with cluster scheduling identifiers removed for publication, nothing else:
+#     source line 550 (an internal tooling reference in the execution-discipline bullet), lines 614-615
+#     (cluster QoS names of the stable and preemptible card pools), line 622 (an internal account cap rule),
+#     line 623 (an internal project-registry row, deleted) and, in the review-response table, the row on
+#     internal compliance (source line 742: its first two cells and the registry request removed).
+#     Copy made 2026-11-28 00:01 +0800, last line changed 00:37 +0800.
+#   sha256 of the public copy: 56b466d31262aa049ca401249f44c21cafdbc35baaa5ae44974641e3b8acd00a
+
+# s0/data/tokenizer_sha256.txt
+#   = sha256 of the Delphi tokenizer.json (17,209,920 bytes) of delphi-3e18-447Mparams-1.2Btokens,
+#     hashed on the cluster 2026-11-27 20:41:01 +0800; the same sha256 was found for tokenizer.json in
+#     all 55 delphi-* checkpoint directories on 2026-11-27 (cluster CPU job).

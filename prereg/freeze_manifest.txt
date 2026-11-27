@@ -1,0 +1,77 @@
+# Freeze manifest for preregistration v1.0 (Route Progress Below the Floor).
+# One path per line, relative to routeprog/. '#' starts a comment. prereg/freeze.py hashes every
+# listed file into prereg/FREEZE_SHA256SUMS and refuses if any is missing. Never list
+# prereg/FREEZE_SHA256SUMS or prereg/FREEZE_RECORD.md (freeze outputs, refused by the tool).
+# Final list written by the main session 2026-11-28, from PREREG_v1.0.md section 12.
+
+# --- the preregistration and the freeze mechanics
+prereg/PREREG_v1.0.filled.md
+prereg/PREREG_v1.0.md
+prereg/fill_prereg.py
+prereg/freeze.py
+prereg/freeze_manifest.txt
+prereg/publish_github.py
+prereg/context/PLAN_v6_public.md
+prereg/context/PROVENANCE.txt
+tests/test_freeze.py
+tests/test_publish_github.py
+
+# --- certificate rp-cert-1.1
+prereg/cert_spec.md
+src/rp_cert.py
+tests/test_cert.py
+
+# --- G0 decision
+prereg/g0_analysis_spec.md
+src/rp_g0_analyze.py
+tests/test_g0_analyze.py
+tests/sim_g0.py
+
+# --- E3 trend point fit
+src/rp_trend.py
+tests/test_trend.py
+
+# --- task data and tokenizer
+s0/data/SHA256SUMS
+s0/data/tokenizer_sha256.txt
+
+# --- prefixes
+s0/prompts/SHA256SUMS
+src/rp_prompts.py
+
+# --- template tags and milestones (GSM-Symbolic; derived files hashed in the listing only)
+s0/symbolic/SHA256SUMS
+src/rp_symbolic.py
+
+# --- GSM8K test milestones (1,319 rows; 1,140 with k > 0, 917 of them with index >= 256)
+s0/milestones/gsm8k_test_milestones.jsonl
+s0/milestones/counts.json
+s0/milestones/build_milestones.py
+s0/milestones/SHA256SUMS
+
+# --- M0 loss
+s0/loss/loss_table.csv
+
+# --- RL recipe (files pinned through their listing)
+s0/rl_recipe/SHA256SUMS
+
+# --- certificate gate (audit v2; reserve batches, pools and cluster scripts pinned through SHA256SUMS)
+s0/audit_v2/SHA256SUMS
+s0/audit_v2/guideline_zh.md
+s0/audit_v2/audit_v2_items.json
+s0/audit_v2/audit_v2_key.json
+s0/audit_v2/exclusions.json
+s0/audit_v2/build_exclusions.py
+s0/audit_v2/build_audit_v2.py
+s0/audit_v2/score_audit_v2.py
+s0/audit_v2/audit_v2_labels_template.json
+s0/audit_v2/page/index.html
+s0/audit_v2/page/audit_v2_page_data.json
+tests/test_audit_score_v2.py
+
+# --- sources of section 8's disclosure and section 14
+s0/backtest/tables.md
+s0/precheck_6279/findings.md
+
+# --- grid shapes
+cluster/grid_repos.txt

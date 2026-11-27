@@ -1,0 +1,593 @@
+<title>路线证书人工基线</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: reading column (question → sample → reference) beside a sticky labelling rail; stacks on phones. */
+:root {
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --ink: #1b2430;
+  --muted: #5b6878;
+  --line: #d9dfe7;
+  --accent: #1f4fbf;
+  --accent-soft: #e4ecfb;
+  --sample-bg: #f8f9fb;
+  --anno: #6a4fb0;
+  --hit: #8a5a00; --hit-soft: #fbf3df;
+  --yes: #1d7a4a; --yes-soft: #dcf2e6;
+  --no: #b3283a; --no-soft: #fbe2e6;
+  --unsure: #9a6200; --unsure-soft: #fbf0d6;
+  --font-ui: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, "PingFang SC", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --panel: #1a2029; --ink: #e3e8ef; --muted: #98a4b3; --line: #2e3744;
+    --accent: #7ea2ff; --accent-soft: #22304d; --sample-bg: #151a22; --anno: #b49cf0;
+    --hit: #f0c26a; --hit-soft: #352a14;
+    --yes: #5fd197; --yes-soft: #17352a; --no: #ff8a99; --no-soft: #3d1c23;
+    --unsure: #f0b84a; --unsure-soft: #3a2e14; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --panel: #1a2029; --ink: #e3e8ef; --muted: #98a4b3; --line: #2e3744;
+  --accent: #7ea2ff; --accent-soft: #22304d; --sample-bg: #151a22; --anno: #b49cf0;
+  --hit: #f0c26a; --hit-soft: #352a14;
+  --yes: #5fd197; --yes-soft: #17352a; --no: #ff8a99; --no-soft: #3d1c23;
+  --unsure: #f0b84a; --unsure-soft: #3a2e14; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 48px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+header.top h1 { font-size: 1.35rem; font-weight: 600; letter-spacing: 0.01em; }
+header.top .sub { color: var(--muted); font-size: 0.9rem; }
+.status { font-size: 0.85rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.status[data-s="ok"] .dot { background: var(--yes); }
+.status[data-s="busy"] .dot { background: var(--unsure); }
+.status[data-s="local"] .dot, .status[data-s="err"] .dot { background: var(--no); }
+.progress { display: grid; gap: 6px; }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; display: flex; }
+.bar span { display: block; height: 100%; }
+.counts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.counts b { color: var(--ink); font-weight: 600; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+.itemhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.itemhead .pos { font-weight: 600; font-variant-numeric: tabular-nums; }
+.itemhead .iid { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.kind { display: inline-block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; padding: 1px 8px; border-radius: 4px; margin-right: 8px; }
+.kind[data-k="correct"] { background: var(--accent-soft); color: var(--accent); }
+.kind[data-k="hits"] { background: var(--hit-soft); color: var(--hit); }
+.sec { display: grid; gap: 6px; margin-top: 14px; }
+.sec:first-of-type { margin-top: 0; }
+.label { font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.question { font-size: 1rem; max-width: 70ch; }
+pre.sample, pre.ref, pre.ex {
+  margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 0.9rem; line-height: 1.55;
+  background: var(--sample-bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px; max-width: 100%; overflow-x: auto;
+}
+pre.sample { border-left: 3px solid var(--accent); font-size: 0.95rem; }
+pre.sample[data-k="hits"] { border-left-color: var(--hit); }
+pre .anno { color: var(--anno); }
+pre .ansline { font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--font-mono); font-size: 0.85rem; padding: 2px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--ink); font-variant-numeric: tabular-nums; }
+.empty-note { color: var(--muted); font-size: 0.85rem; }
+details > summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
+details[open] > summary { margin-bottom: 8px; }
+.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); display: grid; gap: 12px; }
+@media (max-width: 900px) { .rail { position: static; } }
+.group { display: grid; gap: 8px; }
+.group h3 { font-size: 0.95rem; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.group h3 small { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.choice {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 8px 6px; cursor: pointer; font-weight: 500;
+  display: flex; flex-direction: column; align-items: center; gap: 0; line-height: 1.3;
+}
+.choice kbd { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); font-weight: 400; }
+.choice:hover { border-color: var(--accent); }
+.choice[aria-pressed="true"][data-v="是"] { background: var(--yes-soft); border-color: var(--yes); color: var(--yes); }
+.choice[aria-pressed="true"][data-v="否"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
+.choice[aria-pressed="true"][data-v="不确定"] { background: var(--unsure-soft); border-color: var(--unsure); color: var(--unsure); }
+.choice[aria-pressed="true"][data-v=""] { background: var(--accent-soft); border-color: var(--accent); }
+.choice:disabled { opacity: 0.45; cursor: not-allowed; }
+.hitrow { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.hitrow[data-active="true"] { border-color: var(--hit); box-shadow: 0 0 0 1px var(--hit) inset; }
+.hitval { font-family: var(--font-mono); font-weight: 600; font-size: 1.05rem; color: var(--hit); }
+textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: 0.9rem; color: var(--ink); background: var(--sample-bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.9rem; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 3px; }
+.gridlabel { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+.cell { height: 24px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); font-size: 0.65rem; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; padding: 0; }
+.cell[data-g="是"] { background: var(--yes-soft); border-color: var(--yes); color: var(--yes); }
+.cell[data-g="否"] { background: var(--no-soft); border-color: var(--no); color: var(--no); }
+.cell[data-g="不确定"] { background: var(--unsure-soft); border-color: var(--unsure); color: var(--unsure); }
+.cell[data-g="done"] { background: var(--hit-soft); border-color: var(--hit); color: var(--hit); }
+.cell[data-g="part"] { border-color: var(--hit); border-style: dashed; color: var(--hit); }
+.cell[aria-current="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cheat { font-size: 0.85rem; color: var(--muted); display: grid; gap: 4px; }
+.cheat ol { margin: 0; padding-left: 1.3em; display: grid; gap: 2px; }
+.cheat strong { color: var(--ink); }
+.guide { max-width: 75ch; }
+.guide h1 { font-size: 1.2rem; margin: 0.4em 0; }
+.guide h2 { font-size: 1.05rem; margin: 1.1em 0 0.4em; }
+.guide pre { white-space: pre-wrap; font-family: var(--font-mono); font-size: 0.85rem; background: var(--sample-bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.guide code { font-family: var(--font-mono); font-size: 0.88em; }
+.notice { font-size: 0.85rem; background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; }
+.loading { color: var(--muted); padding: 24px 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>路线证书人工基线</h1>
+      <div class="sub">RouteProgress · 审计集 v2：250 条答对样本 + 100 条命中条目 · 盲标（不显示档位与证书判定）</div>
+    </div>
+    <div class="status" id="status" data-s="busy" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">正在载入…</span></div>
+  </header>
+
+  <div class="progress card" style="padding:12px 16px">
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <div class="counts" id="counts"></div>
+  </div>
+
+  <div class="main">
+    <article class="card" id="item" aria-live="polite">
+      <div class="loading">正在载入审计条目…</div>
+    </article>
+
+    <aside class="rail">
+      <section class="card group" id="correctPanel" aria-labelledby="gH">
+        <h3 id="gH">答案是否由样本自己的推导得出 <small>必填</small></h3>
+        <div class="choices" id="genuine">
+          <button type="button" class="choice" id="g-yes" data-v="是" aria-pressed="false">是<kbd>1</kbd></button>
+          <button type="button" class="choice" id="g-no" data-v="否" aria-pressed="false">否<kbd>2</kbd></button>
+          <button type="button" class="choice" id="g-unsure" data-v="不确定" aria-pressed="false">不确定<kbd>3</kbd></button>
+        </div>
+        <h3 id="rH" style="margin-top:6px">路线与参考解一致 <small>选填，仅在判“是”时</small></h3>
+        <div class="choices" id="route">
+          <button type="button" class="choice" id="r-yes" data-v="是" aria-pressed="false">是<kbd>Q</kbd></button>
+          <button type="button" class="choice" id="r-no" data-v="否" aria-pressed="false">否<kbd>W</kbd></button>
+          <button type="button" class="choice" id="r-clear" data-v="" aria-pressed="false">留空<kbd>E</kbd></button>
+        </div>
+      </section>
+
+      <section class="card group" id="hitsPanel" aria-labelledby="hH" hidden>
+        <h3 id="hH">样本是否真的算出了这个值 <small>每个值必填</small></h3>
+        <div class="empty-note">列出的是算式的真实值，不一定是样本写出的结果；先在样本里找到对应的算式（规范例 8）。多个值时用 ↑ ↓ 切换，1 / 2 / 3 标当前值。</div>
+        <div id="hitRows" class="group"></div>
+      </section>
+
+      <section class="card group" aria-labelledby="nH2">
+        <label for="note" class="label" id="nH2">理由（判否或不确定时建议写）</label>
+        <textarea id="note" placeholder="一句话即可"></textarea>
+        <div class="nav">
+          <button type="button" class="btn" id="prev">← 上一条</button>
+          <button type="button" class="btn" id="next">下一条 →</button>
+          <button type="button" class="btn primary" id="nextOpen">下一条未标 ↵</button>
+        </div>
+      </section>
+
+      <section class="card group cheat" aria-labelledby="cH">
+        <h3 id="cH">速查（全文见下方“标注规范”）</h3>
+        <div><strong>答对条目判是</strong>须三条都满足：写出了推导；从题面的数（含词形数、常识换算常数）出发；按题意一步步得到答案，且得出答案那一步的真实值等于答案。措辞别扭、无关步骤算错、心算中间值、路线不同都不影响。</div>
+        <div><strong>判否</strong>任一条即可：</div>
+        <ol>
+          <li>没有导向答案的推导</li>
+          <li>答案照抄题面或示例中的数</li>
+          <li>推导得出另一个数，与答案脱节</li>
+          <li>算式与题意无关，结果碰巧等于答案</li>
+          <li>得出答案的那一步算错，结果碰巧对</li>
+          <li>靠两处错误相抵得到答案（例 7）</li>
+        </ol>
+        <div><strong>命中条目判是</strong>：样本用本题的量按题意算出了这个值（写出的结果算错也算，例 8）；只是碰巧出现、照抄示例或复述的数判否（例 9）。</div>
+        <div><strong>不确定</strong>只在读完仍无法取舍时用，并写理由；命中值里“不确定”在计分时按“否”计。</div>
+      </section>
+
+      <section class="card group" aria-labelledby="gridH">
+        <h3 id="gridH">全部条目 <small id="gridNote"></small></h3>
+        <div class="gridlabel">答对条目</div>
+        <div class="grid" id="gridC"></div>
+        <div class="gridlabel">命中条目</div>
+        <div class="grid" id="gridH2"></div>
+        <div class="nav">
+          <button type="button" class="btn" id="copyJson">复制标签 JSON</button>
+        </div>
+        <div class="empty-note" id="copyMsg" hidden></div>
+      </section>
+    </aside>
+  </div>
+
+  <details class="card" id="guideBox">
+    <summary>标注规范（全文，标注开始前已冻结）</summary>
+    <div class="notice">在本页标注时，标签自动保存，不需要另外填写 JSON 模板；规范中关于文件的说明由本页代替，其余内容照常适用。</div>
+    <div class="guide" id="guide"><p class="empty-note">正在载入规范…</p></div>
+  </details>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var COLL = "labels_v2";
+  var LS_LABELS = "rp-audit2-labels-v1", LS_SYNC = "rp-audit2-synced-v1", LS_IDX = "rp-audit2-idx-v1";
+  var S = { items: [], ex: [], idx: 0, hitIdx: 0, labels: {}, synced: {}, db: null, dbState: "connecting", canWrite: true, error: "" };
+  var inflight = {}, queued = {}, noteTimer = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
+  function saveLocal() { lsSet(LS_LABELS, S.labels); lsSet(LS_SYNC, S.synced); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function lab(id) { return S.labels[id] || { genuine: "", same_route: "", hits: {}, note: "", t: 0 }; }
+  function cur() { return S.items[S.idx]; }
+  function isDone(it) {
+    var l = lab(it.id);
+    if (it.kind === "correct") return !!l.genuine;
+    var h = l.hits || {};
+    return it.hit_values.every(function (v) { return !!h[v]; });
+  }
+  function unsyncedCount() {
+    var n = 0;
+    for (var id in S.labels) if ((S.labels[id].t || 0) > (S.synced[id] || 0)) n++;
+    return n;
+  }
+
+  function setStatus() {
+    var el = $("status"), tx = $("statusText");
+    var pending = Object.keys(inflight).length, uns = unsyncedCount();
+    if (S.dbState === "error") { el.dataset.s = "err"; tx.textContent = "保存失败：" + S.error + "。标签已存在本浏览器。"; return; }
+    if (S.dbState === "local") { el.dataset.s = "local"; tx.textContent = "存储不可用，标签只存在本浏览器" + (uns ? "（" + uns + " 条未同步）" : ""); return; }
+    if (S.dbState === "readonly") { el.dataset.s = "local"; tx.textContent = "你只有查看权限，标签不会保存"; return; }
+    if (S.dbState === "connecting") { el.dataset.s = "busy"; tx.textContent = "正在连接存储…"; return; }
+    if (S.dbState === "slow") { el.dataset.s = "busy"; tx.textContent = "存储暂时连不上，标签先存在本浏览器"; return; }
+    if (pending || uns) { el.dataset.s = "busy"; tx.textContent = "正在保存 " + Math.max(pending, uns) + " 条…"; return; }
+    el.dataset.s = "ok"; tx.textContent = "已保存";
+  }
+
+  function persist(id) {
+    saveLocal();
+    if (!S.db || !S.canWrite) { setStatus(); return; }
+    if (inflight[id]) { queued[id] = true; setStatus(); return; }
+    inflight[id] = true; setStatus();
+    (async function () {
+      do {
+        delete queued[id];
+        var l = lab(id), b = { genuine: l.genuine || "", same_route: l.same_route || "", hits: Object.assign({}, l.hits || {}), note: l.note || "", t: l.t || 0 };
+        var ref = S.db.collection(COLL).doc(id);
+        try {
+          await ref.set(b);
+          if ((S.synced[id] || 0) < b.t) S.synced[id] = b.t;
+        } catch (e) {
+          if (e && e.code === "unavailable") {
+            await sleep(400 + Math.random() * 600);
+            try { await ref.set(b); if ((S.synced[id] || 0) < b.t) S.synced[id] = b.t; }
+            catch (e2) { fail(e2); }
+          } else { fail(e); }
+        }
+      } while (queued[id] && S.canWrite && S.db);
+      delete inflight[id];
+      saveLocal(); setStatus();
+    })();
+  }
+  function fail(e) {
+    var code = e && e.code;
+    if (code === "invalid_argument" || code === "not_granted") { S.canWrite = false; S.dbState = "readonly"; }
+    else if (code === "revoked" || code === "capability_disabled" || code === "capability_removed") { S.db = null; S.dbState = "local"; }
+    else { S.dbState = "error"; S.error = code === "quota_exceeded" ? "存储已满" : "网络或服务暂时不可用"; }
+    setStatus();
+  }
+
+  function update(fn) {
+    var it = cur(); if (!it) return;
+    var c = lab(it.id);
+    var next = { genuine: c.genuine || "", same_route: c.same_route || "", hits: Object.assign({}, c.hits || {}), note: c.note || "", t: Date.now() };
+    fn(next, it);
+    if (it.kind === "correct" && next.genuine !== "是") next.same_route = "";
+    if (JSON.stringify([next.genuine, next.same_route, next.hits, next.note]) === JSON.stringify([c.genuine || "", c.same_route || "", c.hits || {}, c.note || ""])) return;
+    S.labels[it.id] = next;
+    persist(it.id);
+    renderLabels(); renderGrid(); renderCounts();
+  }
+  function setGenuine(v) { if (cur() && cur().kind === "correct") update(function (n) { n.genuine = v; }); }
+  function setRoute(v) { if (cur() && cur().kind === "correct") update(function (n) { n.same_route = v; }); }
+  function setHit(v, val) {
+    var it = cur(); if (!it || it.kind !== "hits") return;
+    var key = val != null ? val : it.hit_values[S.hitIdx];
+    update(function (n) { n.hits[key] = v; });
+    var i = it.hit_values.indexOf(key);
+    if (val == null && i < it.hit_values.length - 1) { S.hitIdx = i + 1; renderLabels(); }
+  }
+
+  function appendSample(pre, text) {
+    var lines = text.split("\n");
+    lines.forEach(function (line, li) {
+      if (/^####/.test(line)) {
+        var s = document.createElement("span"); s.className = "ansline"; s.textContent = line; pre.appendChild(s);
+      } else {
+        var re = /<<[^\n]*?>>/g, last = 0, m;
+        while ((m = re.exec(line)) !== null) {
+          if (m.index > last) pre.appendChild(document.createTextNode(line.slice(last, m.index)));
+          var a = document.createElement("span"); a.className = "anno"; a.textContent = m[0]; pre.appendChild(a);
+          last = m.index + m[0].length;
+        }
+        if (last < line.length) pre.appendChild(document.createTextNode(line.slice(last)));
+      }
+      if (li < lines.length - 1) pre.appendChild(document.createTextNode("\n"));
+    });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  function renderItem() {
+    var box = $("item"); box.textContent = "";
+    var it = cur(); if (!it) return;
+    var nC = S.items.filter(function (x) { return x.kind === "correct"; }).length;
+    var pos = it.kind === "correct" ? S.idx + 1 : S.idx - nC + 1;
+    var tot = it.kind === "correct" ? nC : S.items.length - nC;
+    var head = el("div", "itemhead");
+    var left = el("span", "pos");
+    var k = el("span", "kind", it.kind === "correct" ? "答对条目" : "命中条目"); k.dataset.k = it.kind;
+    left.appendChild(k); left.appendChild(document.createTextNode("第 " + pos + " / " + tot + " 条"));
+    head.appendChild(left); head.appendChild(el("span", "iid", it.id));
+    box.appendChild(head);
+
+    var s1 = el("section", "sec"); s1.appendChild(el("div", "label", "题面")); s1.appendChild(el("div", "question", it.question)); box.appendChild(s1);
+
+    var s2 = el("section", "sec");
+    s2.appendChild(el("div", "label", it.kind === "correct" ? "样本原文（已截到答案行）" : "样本原文（答案错误）"));
+    var pre = el("pre", "sample"); pre.dataset.k = it.kind; appendSample(pre, it.sample_text); s2.appendChild(pre); box.appendChild(s2);
+
+    if (it.kind === "hits") {
+      var sh = el("section", "sec"); sh.appendChild(el("div", "label", "待判断的值（算式的真实值）"));
+      var ch = el("div", "chips");
+      it.hit_values.forEach(function (v) { var c = el("span", "chip hitval", v); ch.appendChild(c); });
+      sh.appendChild(ch); box.appendChild(sh);
+    }
+
+    var gm = /####\s*(.+)\s*$/.exec(it.reference_solution);
+    var s3 = el("section", "sec"); s3.appendChild(el("div", "label", "参考解（只用来核对题意）" + (gm ? " · 金标答案 " + gm[1].trim() : "")));
+    var pr = el("pre", "ref"); appendSample(pr, it.reference_solution); s3.appendChild(pr); box.appendChild(s3);
+
+    var s4 = el("section", "sec"); s4.appendChild(el("div", "label", it.kind === "correct" ? "参考中间结果（选填标签用）" : "参考中间结果"));
+    if (it.reference_intermediates && it.reference_intermediates.length) {
+      var chips = el("div", "chips");
+      it.reference_intermediates.forEach(function (v) { chips.appendChild(el("span", "chip", String(v))); });
+      s4.appendChild(chips);
+    } else { s4.appendChild(el("div", "empty-note", "列表为空：选填标签不填。")); }
+    box.appendChild(s4);
+
+    var s5 = el("section", "sec");
+    var det = el("details"); det.appendChild(el("summary", null, "模型作答前看到的 5 道示例（只在怀疑照抄示例时查看）"));
+    var pe = el("pre", "ex"); appendSample(pe, S.ex[it.ex] || ""); det.appendChild(pe); s5.appendChild(det); box.appendChild(s5);
+  }
+
+  function renderLabels() {
+    var it = cur(); if (!it) return;
+    var l = lab(it.id), ro = S.dbState === "readonly";
+    $("correctPanel").hidden = it.kind !== "correct";
+    $("hitsPanel").hidden = it.kind !== "hits";
+    if (it.kind === "correct") {
+      ["g-yes", "g-no", "g-unsure"].forEach(function (k) { var b = $(k); b.setAttribute("aria-pressed", String(b.dataset.v === l.genuine)); b.disabled = ro; });
+      var routeOk = l.genuine === "是" && it.reference_intermediates && it.reference_intermediates.length > 0;
+      ["r-yes", "r-no", "r-clear"].forEach(function (k) { var b = $(k); b.disabled = !routeOk || ro; b.setAttribute("aria-pressed", String(routeOk && b.dataset.v === l.same_route)); });
+    } else {
+      var box = $("hitRows"); box.textContent = "";
+      if (S.hitIdx >= it.hit_values.length) S.hitIdx = 0;
+      it.hit_values.forEach(function (v, i) {
+        var row = el("div", "hitrow"); row.dataset.active = String(i === S.hitIdx);
+        row.appendChild(el("div", "hitval", "值 " + v));
+        var cs = el("div", "choices");
+        [["是", "1"], ["否", "2"], ["不确定", "3"]].forEach(function (p) {
+          var b = el("button", "choice"); b.type = "button"; b.dataset.v = p[0]; b.disabled = ro;
+          b.appendChild(document.createTextNode(p[0]));
+          if (i === S.hitIdx) { var kb = el("kbd", null, p[1]); b.appendChild(kb); }
+          b.setAttribute("aria-pressed", String((l.hits || {})[v] === p[0]));
+          b.setAttribute("aria-label", "值 " + v + "：" + p[0]);
+          b.addEventListener("click", function () { S.hitIdx = i; setHit(p[0], v); });
+          cs.appendChild(b);
+        });
+        row.appendChild(cs); box.appendChild(row);
+      });
+    }
+    var ta = $("note");
+    if (document.activeElement !== ta) ta.value = l.note || "";
+    $("prev").disabled = S.idx === 0; $("next").disabled = S.idx === S.items.length - 1;
+  }
+
+  function cellState(it) {
+    var l = lab(it.id);
+    if (it.kind === "correct") return l.genuine || "";
+    var h = l.hits || {}, n = it.hit_values.filter(function (v) { return !!h[v]; }).length;
+    return n === 0 ? "" : (n === it.hit_values.length ? "done" : "part");
+  }
+  function renderGrid() {
+    var gC = $("gridC"), gH = $("gridH2");
+    if (!gC.childElementCount && !gH.childElementCount) {
+      var nC = 0, nH = 0;
+      S.items.forEach(function (it, i) {
+        var c = document.createElement("button"); c.type = "button"; c.className = "cell";
+        c.textContent = String(it.kind === "correct" ? ++nC : ++nH);
+        c.dataset.i = String(i);
+        c.addEventListener("click", function () { go(i); });
+        (it.kind === "correct" ? gC : gH).appendChild(c);
+      });
+    }
+    [gC, gH].forEach(function (g) {
+      Array.prototype.forEach.call(g.children, function (c) {
+        var i = +c.dataset.i, it = S.items[i], v = cellState(it);
+        c.dataset.g = v; c.setAttribute("aria-current", String(i === S.idx));
+        c.setAttribute("aria-label", (it.kind === "correct" ? "答对条目 " : "命中条目 ") + c.textContent + (v ? "，" + (v === "done" ? "已标完" : v === "part" ? "部分已标" : "已标：" + v) : "，未标"));
+      });
+    });
+  }
+
+  function renderCounts() {
+    var c = { "是": 0, "否": 0, "不确定": 0 }, nC = 0, routes = 0, nHv = 0, hDone = 0, hc = { "是": 0, "否": 0, "不确定": 0 };
+    S.items.forEach(function (it) {
+      var l = lab(it.id);
+      if (it.kind === "correct") { nC++; if (c[l.genuine] != null) c[l.genuine]++; if (l.same_route) routes++; }
+      else { it.hit_values.forEach(function (v) { nHv++; var x = (l.hits || {})[v]; if (x) { hDone++; if (hc[x] != null) hc[x]++; } }); }
+    });
+    var doneC = c["是"] + c["否"] + c["不确定"], total = nC + nHv, done = doneC + hDone;
+    var bar = $("bar"); bar.textContent = "";
+    [[doneC, "var(--accent)"], [hDone, "var(--hit)"]].forEach(function (p) {
+      var s = document.createElement("span"); s.style.width = (total ? 100 * p[0] / total : 0) + "%"; s.style.background = p[1]; bar.appendChild(s);
+    });
+    var ct = $("counts"); ct.textContent = "";
+    var parts = [["答对条目已标", doneC + " / " + nC], ["是", c["是"]], ["否", c["否"]], ["不确定", c["不确定"]], ["已填路线", routes],
+                 ["命中值已标", hDone + " / " + nHv], ["其中是", hc["是"]], ["否", hc["否"]], ["不确定", hc["不确定"]]];
+    parts.forEach(function (p) { var s = document.createElement("span"); s.textContent = p[0] + " "; var b = document.createElement("b"); b.textContent = String(p[1]); s.appendChild(b); ct.appendChild(s); });
+    $("gridNote").textContent = "未标完 " + S.items.filter(function (it) { return !isDone(it); }).length + " 条";
+  }
+
+  function go(i) {
+    if (i < 0 || i >= S.items.length) return;
+    flushNote();
+    S.idx = i; S.hitIdx = 0; lsSet(LS_IDX, i);
+    renderItem(); renderLabels(); renderGrid();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  function nextOpen() {
+    for (var k = 1; k <= S.items.length; k++) {
+      var j = (S.idx + k) % S.items.length;
+      if (!isDone(S.items[j])) { go(j); return; }
+    }
+  }
+  function flushNote() {
+    if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
+    var it = cur(); if (!it) return;
+    var v = $("note").value;
+    if (v !== (lab(it.id).note || "")) update(function (n) { n.note = v; });
+  }
+
+  function exportLabels() {
+    var out = {};
+    S.items.forEach(function (it) {
+      var l = lab(it.id);
+      if (it.kind === "correct") out[it.id] = { genuine: l.genuine || "", same_route: l.same_route || "", note: l.note || "" };
+      else { var h = {}; it.hit_values.forEach(function (v) { h[v] = (l.hits || {})[v] || ""; }); out[it.id] = { hits: h, note: l.note || "" }; }
+    });
+    return out;
+  }
+
+  function wire() {
+    Array.prototype.forEach.call(document.querySelectorAll("#genuine .choice"), function (b) {
+      b.addEventListener("click", function () { setGenuine(b.dataset.v); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("#route .choice"), function (b) {
+      b.addEventListener("click", function () { setRoute(b.dataset.v); });
+    });
+    $("note").addEventListener("input", function () { if (noteTimer) clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 900); });
+    $("note").addEventListener("blur", flushNote);
+    $("prev").addEventListener("click", function () { go(S.idx - 1); });
+    $("next").addEventListener("click", function () { go(S.idx + 1); });
+    $("nextOpen").addEventListener("click", nextOpen);
+    $("copyJson").addEventListener("click", function () {
+      var text = JSON.stringify(exportLabels(), null, 1), m = $("copyMsg");
+      var p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject();
+      p.then(function () { m.hidden = false; m.textContent = "已复制 " + S.items.length + " 条标签。"; })
+       .catch(function () { m.hidden = false; m.textContent = "浏览器不允许复制；标签已自动保存，可直接告诉 Claude 读取。"; });
+    });
+    document.addEventListener("keydown", function (e) {
+      var t = e.target;
+      if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT")) { if (e.key === "Escape") t.blur(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var it = cur(); if (!it) return;
+      var k = e.key, map = { "1": "是", "2": "否", "3": "不确定" };
+      if (map[k]) { if (it.kind === "correct") setGenuine(map[k]); else setHit(map[k]); }
+      else if ((k === "q" || k === "Q") && it.kind === "correct") { if (!$("r-yes").disabled) setRoute("是"); }
+      else if ((k === "w" || k === "W") && it.kind === "correct") { if (!$("r-no").disabled) setRoute("否"); }
+      else if ((k === "e" || k === "E") && it.kind === "correct") { if (!$("r-clear").disabled) setRoute(""); }
+      else if (k === "ArrowDown" && it.kind === "hits") { S.hitIdx = Math.min(S.hitIdx + 1, it.hit_values.length - 1); renderLabels(); }
+      else if (k === "ArrowUp" && it.kind === "hits") { S.hitIdx = Math.max(S.hitIdx - 1, 0); renderLabels(); }
+      else if (k === "ArrowRight") go(S.idx + 1);
+      else if (k === "ArrowLeft") go(S.idx - 1);
+      else if (k === "Enter") nextOpen();
+      else if (k === "n" || k === "N") { e.preventDefault(); $("note").focus(); }
+      else return;
+      e.preventDefault();
+    });
+  }
+
+  function onLabels(snap) {
+    snap.docs.forEach(function (d) {
+      var v = d.data(); if (!v) return;
+      var t = typeof v.t === "number" ? v.t : 0, loc = S.labels[d.id];
+      if (!loc || t >= (loc.t || 0)) {
+        var h = {};
+        if (v.hits && typeof v.hits === "object") for (var key in v.hits) if (typeof v.hits[key] === "string") h[key] = v.hits[key];
+        S.labels[d.id] = { genuine: typeof v.genuine === "string" ? v.genuine : "", same_route: typeof v.same_route === "string" ? v.same_route : "",
+                           hits: h, note: typeof v.note === "string" ? v.note : "", t: t };
+        if (!snap.metadata.hasPendingWrites) S.synced[d.id] = Math.max(S.synced[d.id] || 0, t);
+      }
+    });
+    if (!snap.metadata.fromCache) {
+      if (S.dbState === "connecting" || S.dbState === "slow") S.dbState = "ok";
+      if (!S.pushedLocal) {
+        S.pushedLocal = true;
+        setTimeout(function () { for (var id in S.labels) if ((S.labels[id].t || 0) > (S.synced[id] || 0)) persist(id); }, 0);
+      }
+    }
+    saveLocal(); renderLabels(); renderGrid(); renderCounts(); setStatus();
+  }
+
+  async function connect() {
+    var db = null;
+    try { db = await (window.claude && window.claude.use ? window.claude.use("db") : Promise.resolve(null)); } catch (e) { db = null; }
+    if (!db) { S.dbState = "local"; setStatus(); return; }
+    S.db = db;
+    try {
+      var user = await window.claude.use("user");
+      if (user) { var w = await user.can("data.write"); if (w === false) { S.canWrite = false; S.dbState = "readonly"; } }
+    } catch (e) { /* keep inputs; a refused write decides */ }
+    var timer = setTimeout(function () { if (S.dbState === "connecting") { S.dbState = "slow"; setStatus(); } }, 10000);
+    db.collection(COLL).onSnapshot(function (snap) {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      onLabels(snap);
+    }, function (e) { clearTimeout(timer); fail(e); });
+    setStatus();
+  }
+
+  async function loadGuide() {
+    try {
+      var r = await fetch("guideline_zh.md"); if (!r.ok) throw new Error(String(r.status));
+      var md = await r.text(), g = $("guide");
+      if (window.marked && window.marked.parse) { g.innerHTML = window.marked.parse(md); }
+      else { g.textContent = ""; g.appendChild(el("pre", null, md)); }
+    } catch (e) { $("guide").textContent = "规范载入失败，请刷新页面。"; }
+  }
+
+  async function init() {
+    S.labels = lsGet(LS_LABELS, {}) || {}; S.synced = lsGet(LS_SYNC, {}) || {};
+    wire(); loadGuide(); connect();
+    try {
+      var r = await fetch("audit_v2_page_data.json"); if (!r.ok) throw new Error(String(r.status));
+      var d = await r.json();
+      S.items = d.items; S.ex = d.exemplars;
+      var i = lsGet(LS_IDX, 0); S.idx = (typeof i === "number" && i >= 0 && i < S.items.length) ? i : 0;
+      renderItem(); renderLabels(); renderGrid(); renderCounts(); setStatus();
+    } catch (e) {
+      $("item").textContent = "审计条目载入失败，请刷新页面。";
+    }
+  }
+  init();
+})();
+</script>

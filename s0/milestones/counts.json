@@ -1,0 +1,29 @@
+{
+ "cert_version": "rp-cert-1.1",
+ "inputs_sha256": {
+  "s0/data/gsm8k_delphi.jsonl": "83ec61b4dca41efa5065f6c5c6a7ccb55512f0d00812c04129db73dd4c578111",
+  "s0/prompts/gsm8k_test_prompts.jsonl": "9c7bfb0f360b2f18d457351ad546f2351c540710739a59b0485035985da9bc01",
+  "src/rp_cert.py": "78644a7fff3f04f2a393481f2b448aec04cd2389cb98dadc8b123895330b9f1d"
+ },
+ "k0": 179,
+ "k0_index_ge_256": 146,
+ "k0_index_lt_256": 33,
+ "k_histogram": {
+  "0": 179,
+  "1": 355,
+  "2": 397,
+  "3": 234,
+  "4": 94,
+  "5": 41,
+  "6": 16,
+  "7": 2,
+  "8": 1
+ },
+ "kpos": 1140,
+ "kpos_index_ge_256": 917,
+ "kpos_index_lt_256": 223,
+ "p3_development_indices": "0..255",
+ "p3_question_text_match": 256,
+ "rounded_milestones": 1,
+ "rows": 1319
+}

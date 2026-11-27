@@ -1,0 +1,29 @@
+# RouteProgress S0 grid download: the 21 isoFLOP shapes on 9e19 / 2e20 / 3e20 with params <= 4.28B
+# and TPP >= 2 that are not ladder orig checkpoints (PLAN_v6 6.1). The 3 overlapping shapes
+# (9e19-1.4B-10.6B, 2e20-1.9B-14.8B, 3e20-2.5B-18.6B) are already on disk as ladder orig.
+# Order = priority: pair C first (G0), then the other headline pairs A/D/F/G (E2), then the rest.
+# Line format for ldfetch2.py: "<src> <repo>"; src filled in after the ModelScope probe.
+# --- pair C (G0) ---
+marin-community/delphi-3e20-1.4Bparams-35.2Btokens
+marin-community/delphi-3e20-3.4Bparams-13.9Btokens
+# --- pairs A, D, F, G (E2) ---
+marin-community/delphi-9e19-669Mparams-23.4Btokens
+marin-community/delphi-9e19-2.5Bparams-5.6Btokens
+marin-community/delphi-3e20-998Mparams-49.8Btokens
+marin-community/delphi-3e20-4.3Bparams-11Btokens
+marin-community/delphi-2e20-998Mparams-29.9Btokens
+marin-community/delphi-2e20-2.5Bparams-11.2Btokens
+marin-community/delphi-2e20-3.4Bparams-8.3Btokens
+# --- rest of the grid (E2 tests 2 and 3) ---
+marin-community/delphi-9e19-273Mparams-66.8Btokens
+marin-community/delphi-9e19-447Mparams-36.7Btokens
+marin-community/delphi-9e19-998Mparams-14.9Btokens
+marin-community/delphi-9e19-1.9Bparams-7.4Btokens
+marin-community/delphi-2e20-273Mparams-134Btokens
+marin-community/delphi-2e20-447Mparams-73.4Btokens
+marin-community/delphi-2e20-669Mparams-46.7Btokens
+marin-community/delphi-2e20-1.4Bparams-21.1Btokens
+marin-community/delphi-3e20-273Mparams-223Btokens
+marin-community/delphi-3e20-447Mparams-122Btokens
+marin-community/delphi-3e20-669Mparams-77.9Btokens
+marin-community/delphi-3e20-1.9Bparams-24.7Btokens
