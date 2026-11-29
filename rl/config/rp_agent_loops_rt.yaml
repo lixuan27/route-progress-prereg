@@ -1,0 +1,5 @@
+# verl agent-loop registry extension selected by the launcher (rp_runlib.plan_launch) in place of the frozen
+# rp_agent_loops.yaml: the frozen loop rp_agent_loop.RawCompletionAgentLoop with a constructor that verl 0.9.1
+# can run on a Delphi checkpoint (see rl/rp_agent_loop_rt.py). run() is the frozen code.
+- name: rp_raw_completion_rt
+  _target_: rp_agent_loop_rt.RawCompletionAgentLoopRT

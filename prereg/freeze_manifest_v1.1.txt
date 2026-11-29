@@ -1,0 +1,72 @@
+# Freeze manifest for preregistration v1.1 (Route Progress Below the Floor).
+# One path per line, relative to routeprog/. '#' starts a comment. The frozen prereg/freeze.py of v1.0 hashes
+# every listed file into prereg/FREEZE_SHA256SUMS_v1.1 when run with
+#   --manifest prereg/freeze_manifest_v1.1.txt --sums prereg/FREEZE_SHA256SUMS_v1.1
+#   --filled prereg/PREREG_v1.1.filled.md --template prereg/PREREG_v1.1.md
+# and refuses if any is missing. The list is the table of PREREG_v1.1.md section 1 plus the filled document;
+# prereg/fill_prereg_v11.py refuses to fill when this file and its own FILES differ. No file of the v1.0
+# manifest is listed again: v1.0's listing stays as posted. Never list a FREEZE_SHA256SUMS* file or
+# prereg/FREEZE_RECORD.md.
+# The four arguments are always given together: with the defaults of prereg/freeze.py (those of v1.0) a
+# --check reports false mismatches, and --force would overwrite the posted v1.0 listing. --force is never
+# used in the project tree. Order of the freeze: fill, fill --check, freeze --dry-run, freeze, both --check
+# (PREREG_v1.1.md, Status).
+
+# --- the preregistration v1.1 and its mechanics
+prereg/PREREG_v1.1.filled.md
+prereg/PREREG_v1.1.md
+prereg/fill_prereg_v11.py
+prereg/v11_opsmoke_values.json
+prereg/freeze_manifest_v1.1.txt
+tests/test_freeze_v11.py
+tests/test_fill_prereg_v11.py
+prereg/publish_v11.py
+tests/test_publish_v11.py
+
+# --- checkpoint file hashes and bf16 conversion records
+s0/data/checkpoint_sha256.txt
+s0/assets/bf16_conversions.json
+
+# --- reading sampler, NLL_ms pass, G_null assignment, aggregation, certificate-decision writer
+src/rp_readout.py
+src/rp_nll_ms.py
+src/rp_gnull.py
+src/rp_aggregate_g0.py
+src/rp_cert_decision.py
+cluster/rp_readout_job.sh
+s0/gnull/gnull_gsm8k_test.json
+s0/gnull/gnull_symbolic.json
+s0/gnull/SHA256SUMS
+
+# --- verl integration of the RL recipe (eight of the nine recipe copies of rl/SHA256SUMS.rl are pinned by v1.0;
+#     the ninth, gpu_memory_plan.csv, is listed here)
+rl/rp_trainer.py
+rl/rp_runlib.py
+rl/launch_rl.sh
+rl/rp_eval_hook.py
+rl/rp_preflight.py
+rl/rp_agent_loop_rt.py
+rl/config/rp_agent_loops_rt.yaml
+rl/SHA256SUMS.rl
+s0/rl_recipe/gpu_memory_plan.csv
+
+# --- registered job wrappers and their node-side listing
+cluster/sbatch/rp_g0_readout.sbatch
+cluster/sbatch/rp_g0_rl.sbatch
+cluster/sbatch/rp_eval_cpu.sbatch
+cluster/sbatch/rp_g0_SHA256SUMS
+
+# --- G0 plan and orchestration
+ops/g0/g0_plan.json
+cluster/rp_g0_submit.py
+cluster/rp_g0_monitor.py
+cluster/rp_deploy.sh
+cluster/rp_rl_e4_textcheck.py
+
+# --- tests
+tests/test_readout_pipeline.py
+tests/test_rl_integration.py
+tests/test_cert_decision.py
+tests/test_o_package.py
+tests/test_p_package.py
+tests/test_q_package.py
