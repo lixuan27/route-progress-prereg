@@ -1,0 +1,10 @@
+# RouteProgress node-local Python environment (PREREG v1.2, W1); read by rl/rp_stage_env.sh and rl/rp_runlib.py.
+# Built by cluster/rp_build_env.sh, job 615744 on server12, 2026-11-30T18:43:41+0800: python/ = the uv CPython 3.12.13,
+# venv/ = the project .venv, both byte for byte; package list env/rp_env_20261130.packages.txt (sha256 e52be0b0c4ec6e589669ecd2750f3cda2188473caf6c595b7f07ab9e878d893b).
+format=rp_env_lock_v1
+archive=env/rp_env_20261130.tar
+sha256=16bc7d8b0ba7fd0cd7ae1800ef10435d59397192633b61a50a04bca7a1e5308b
+bytes=10476789760
+members=98784
+unpacked_bytes=10370540947
+python=3.12.13

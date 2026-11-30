@@ -535,6 +535,86 @@ def test_plan_engineering_run_and_refusals():
         L.plan_launch(B1E21, "x3", job_id="7", check_fs=False)
 
 
+# PREREG v1.2 (W1): a job stages its Python environment from one archive under <root>/env/ that rl/rp_env.lock pins.
+# The fake archive holds the two top-level trees python/ and venv/; its "interpreter" is a shell script.
+ENV_PYTHON_VERSION = "3.12.13"
+
+
+def fake_env_shim(tmp_path, body=""):
+    """The stand-in for the staged interpreter: it answers the check of rl/rp_stage_env.sh, a preflight and (when
+    <tmp_path>/fake_trainer.py exists) a trainer; everything else is run by the interpreter of the tests ("$REAL").
+    `body` (bash) sees the arguments first, after the staging check."""
+    return f"""#!/bin/bash
+REAL={sys.executable}
+case "$*" in *find_spec*) echo '{{"ok": true, "fake": true}}'; exit 0 ;; esac
+{body}
+case "$*" in
+  *os.setpgid*) exec "$REAL" "$@" ;;
+  *rp_preflight.py*) echo '{{"ok": true, "fake": true}}'; exit 0 ;;
+  *rp_trainer.py*) if [ -f {tmp_path}/fake_trainer.py ]; then exec "$REAL" {tmp_path}/fake_trainer.py "$@"; fi ;;
+esac
+exec "$REAL" "$@"
+"""
+
+
+def restage_fake_env(root, tmp_path, body):
+    """Replace the environment archive of a fake root by one whose interpreter runs `body` first (PREREG v1.2: the
+    trainer's start line runs the staged interpreter, not RP_PYTHON), with its lock and the listing line."""
+    make_fake_env(root, fake_env_shim(tmp_path, body))
+    with open(os.path.join(root, "rl", L.SUMS_NAME), "w") as f:
+        f.write(fake_listing(root))
+
+
+def make_env_archive(path, shim_text, python=ENV_PYTHON_VERSION, top=("python", "venv"), cfg="home = /shared/python/bin\n"):
+    """A tar with <top[0]>/bin/python3.<minor> (the shim), <top[1]>/bin/python (a link that names a shared path, as
+    in the real archive) and <top[1]>/pyvenv.cfg. Returns (sha256, bytes, members, unpacked bytes)."""
+    import io
+    import tarfile
+    minor = ".".join(python.split(".")[:2])
+    cfg = (cfg + f"version = {python}\n").encode()
+    shim = shim_text.encode()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    n = 0
+    with tarfile.open(path, "w", format=tarfile.GNU_FORMAT) as tf:
+        def add(name, kind=tarfile.DIRTYPE, data=b"", mode=0o755, link=""):
+            ti = tarfile.TarInfo(name)
+            ti.type, ti.mode, ti.size, ti.linkname, ti.mtime = kind, mode, len(data), link, 1796000000
+            tf.addfile(ti, io.BytesIO(data) if kind == tarfile.REGTYPE else None)
+        for name in (top[0], f"{top[0]}/bin", top[1], f"{top[1]}/bin"):
+            add(name)
+        add(f"{top[0]}/bin/python{minor}", tarfile.REGTYPE, shim)
+        add(f"{top[1]}/bin/python", tarfile.SYMTYPE, link=f"/shared/python/bin/python{minor}")
+        add(f"{top[1]}/pyvenv.cfg", tarfile.REGTYPE, cfg, mode=0o644)
+        n = 7
+    return L.sha256_file(path), os.path.getsize(path), n, len(shim) + len(cfg)
+
+
+def write_env_lock(root, archive_rel, sha, size, members, unpacked, python=ENV_PYTHON_VERSION):
+    lock = os.path.join(root, "rl", L.ENV_LOCK_NAME)
+    with open(lock, "w") as f:
+        f.write("# test lock\nformat=rp_env_lock_v1\n"
+                f"archive={archive_rel}\nsha256={sha}\nbytes={size}\nmembers={members}\nunpacked_bytes={unpacked}\npython={python}\n")
+    return lock
+
+
+def make_fake_env(root, shim_text, archive_rel="env/rp_env_test.tar", **kw):
+    """Archive + lock under a fake root. Returns the path of the lock."""
+    sha, size, members, unpacked = make_env_archive(os.path.join(root, archive_rel), shim_text, **kw)
+    return write_env_lock(root, archive_rel, sha, size, members, unpacked, python=kw.get("python", ENV_PYTHON_VERSION))
+
+
+def fake_listing(root, from_root=(L.ENV_LOCK_NAME,)):
+    """rl/SHA256SUMS.rl of a fake root: the repository's listing lines (build_sums() hashes the repository's
+    files), with the lines of `from_root` (rl/rp_env.lock; a file a test replaced) hashed in the fake root."""
+    out = []
+    for line in L.build_sums().splitlines():
+        want, rel = line.split(None, 1)
+        if rel in from_root:
+            want = L.sha256_file(os.path.join(root, "rl", rel))
+        out.append(f"{want}  {rel}")
+    return "\n".join(out) + "\n"
+
+
 def fake_root(tmp_path):
     """A root that looks like the cluster mirror: rl/ with the new and the frozen recipe files, a base."""
     root = tmp_path / "RP"
@@ -548,7 +628,10 @@ def fake_root(tmp_path):
         shutil.copy(L.find_recipe_file(f), rl / f)
     for f in ("rp_grpo_gsm8k.yaml", "rp_agent_loops.yaml", "rp_agent_loops_rt.yaml"):
         shutil.copy(L.find_recipe_file(f), rl / "config" / f)
-    (rl / L.SUMS_NAME).write_text(L.build_sums())
+    # PREREG v1.2: the root holds an environment archive, rl/rp_env.lock names it, and the listing line of the lock
+    # is the sha256 of THIS lock (build_sums() hashes the repository's files)
+    make_fake_env(str(root), fake_env_shim(tmp_path))
+    (rl / L.SUMS_NAME).write_text(fake_listing(str(root)))
     models = tmp_path / "models"
     for b, d in ((B1E21, 2560), (SMOKE, 896)):
         os.makedirs(models / b)
@@ -1513,6 +1596,20 @@ time.sleep(300)                                   # hang / term / term_ignore: t
 '''
 
 
+# PREREG v1.2: `timeout -k 15 <seconds> command...` (the staging call of launch_rl.sh) and `timeout 45 command...`
+FAKE_TIMEOUT = """#!/bin/bash
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -k|-s) shift 2 ;;
+    --kill-after=*|--signal=*|--foreground|--preserve-status|-v|--verbose) shift ;;
+    *) break ;;
+  esac
+done
+shift
+exec "$@"
+"""
+
+
 def fake_gpu_root(tmp_path, ngpu=1):
     """fake_root plus what a job body needs on a machine without GPUs: an interpreter shim that runs a fake
     trainer and a fake preflight, a fake nvidia-smi (utilisation read from a file) and `timeout`."""
@@ -1522,6 +1619,8 @@ def fake_gpu_root(tmp_path, ngpu=1):
     os.makedirs(os.path.join(root, ".venv", "bin"))
     util.write_text("0")
     (tmp_path / "fake_trainer.py").write_text(FAKE_TRAINER)
+    # PREREG v1.2: the trainer and the preflight run the STAGED interpreter (fake_env_shim, in the archive of
+    # fake_root); this shim stays as the shared interpreter of the root
     shim = os.path.join(root, ".venv", "bin", "python")
     with open(shim, "w") as f:
         f.write(f"""#!/bin/bash
@@ -1539,7 +1638,7 @@ case "$*" in
 esac
 """)
     with open(bindir / "timeout", "w") as f:
-        f.write('#!/bin/bash\nshift\nexec "$@"\n')
+        f.write(FAKE_TIMEOUT)               # PREREG v1.2: the launcher calls `timeout -k 15 <budget> ...`
     for p in (shim, bindir / "nvidia-smi", bindir / "timeout"):
         os.chmod(p, 0o755)
     return root, models, {"PATH": f"{bindir}:{os.environ['PATH']}"}, str(util)
@@ -1636,7 +1735,7 @@ def test_launcher_watchdog_kills_a_hung_trainer_and_runs_the_tail(tmp_path):
     jd = job_dir_of(root, job)
     assert r.returncode == L.WATCHDOG_EXIT == 70, out + err
     assert "RP_WATCHDOG_KILL" in out and "-- continuity check rc=" in out and "-- timing report rc=" in out
-    assert "rl/SHA256SUMS.rl ok n=16" in out                               # the listing check leaves a line (INT-V3)
+    assert "rl/SHA256SUMS.rl ok n=18" in out                               # the listing check leaves a line (INT-V3); PREREG v1.2: 18 files
     wd = json.load(open(os.path.join(jd, "watchdog.json")))
     assert wd["fired"] and wd["window_s"] == 2.0 and wd["idle_s"] >= 2.0 and wd["kill_sent"] is True   # TERM was ignored
     assert os.path.exists(os.path.join(jd, "continuity_check.json")) and os.path.exists(os.path.join(jd, "timing.json"))
@@ -1810,7 +1909,8 @@ def test_launcher_forwards_sigterm_to_the_trainer(tmp_path):
 
 def test_plan_records_what_the_job_loads_and_the_listing_line(tmp_path):
     """F7 / INT-V1 / INT-V3: the plan's recipe hashes include the files the job really loads (the _rt agent loop),
-    the plan carries the sha256 of the rl/ code and of the listing, and the launcher prints `ok n=16`."""
+    the plan carries the sha256 of the rl/ code and of the listing, and the launcher prints `ok n=18`
+    (PREREG v1.2: 18 files, with rp_stage_env.sh and rp_env.lock)."""
     p = L.plan_launch(B1E21, job_id="1", check_fs=False, job_name="")
     assert set(p["recipe_sha256"]) == set(L.PLAN_RECIPE_FILES) and len(L.PLAN_RECIPE_FILES) == 11
     assert set(L.PLAN_RECIPE_FILES) == {      # the nine frozen recipe files and the two the job really loads (F7)
@@ -1836,14 +1936,14 @@ def test_plan_records_what_the_job_loads_and_the_listing_line(tmp_path):
     root, models = fake_root(tmp_path)
     py = [sys.executable, "-I", os.path.join(root, "rl", "rp_runlib.py"), "sums", os.path.join(root, "rl", L.SUMS_NAME), "--brief"]
     r = subprocess.run(py, stdout=subprocess.PIPE, universal_newlines=True)
-    assert r.returncode == 0 and r.stdout.strip() == "ok n=16"
+    assert r.returncode == 0 and r.stdout.strip() == "ok n=18"              # PREREG v1.2: + rp_stage_env.sh, rp_env.lock
     r = launcher(root, ["--base", B1E21, "--model-root", models, "--dry-run"])
-    assert r.returncode == 0 and "rl/SHA256SUMS.rl ok n=16" in r.stdout and '"rl_listing_sha256"' in r.stdout
+    assert r.returncode == 0 and "rl/SHA256SUMS.rl ok n=18" in r.stdout and '"rl_listing_sha256"' in r.stdout      # PREREG v1.2: 18 files
     assert "RP_CODE_SHA256=" in r.stdout and "-- watchdog:   window 1200.0 s, grace 60.0 s, exit code 70" in r.stdout
     with open(os.path.join(root, "rl", "rp_preflight.py"), "ab") as f:
         f.write(b"\n")
     r = subprocess.run(py, stdout=subprocess.PIPE, universal_newlines=True)
-    assert r.returncode == 8 and r.stdout.strip() == "BAD n=16 differ=rp_preflight.py"
+    assert r.returncode == 8 and r.stdout.strip() == "BAD n=18 differ=rp_preflight.py"      # PREREG v1.2: 18 files
 
 
 def test_hip_workaround_unit(monkeypatch):

@@ -1,0 +1,43 @@
+# Freeze manifest for preregistration v1.2 (Route Progress Below the Floor).
+# One path per line, relative to routeprog/. '#' starts a comment. The frozen prereg/freeze.py of v1.0 hashes every
+# listed file into prereg/FREEZE_SHA256SUMS_v1.2 when run with
+#   --manifest prereg/freeze_manifest_v1.2.txt --sums prereg/FREEZE_SHA256SUMS_v1.2
+#   --filled prereg/PREREG_v1.2.md --template ''
+# (v1.2 has no template: the document is written with its values; freeze.py still verifies every sha256 it cites)
+# and refuses if any is missing. The list is the table of PREREG_v1.2.md section 1. It names the files that are new
+# in v1.2 and the files of the v1.1 listing that v1.2 changes ("listed again"); every other file of the v1.0 and
+# v1.1 listings is unchanged and is not listed here. Never list a FREEZE_SHA256SUMS* file or prereg/FREEZE_RECORD.md.
+
+# --- the preregistration v1.2 and its mechanics
+prereg/PREREG_v1.2.md
+prereg/freeze_manifest_v1.2.txt
+prereg/publish_v12.py
+tests/test_publish_v12.py
+tests/test_freeze_v11.py
+THIRD_PARTY_NOTICES.md
+licenses/verl-0.9.1-LICENSE.txt
+licenses/verl-0.9.1-Notice.txt
+
+# --- W1: the Python environment on node-local disk
+rl/rp_stage_env.sh
+rl/rp_env.lock
+env/rp_env_20261130.packages.txt
+cluster/rp_build_env.sh
+rl/rp_runlib.py
+rl/launch_rl.sh
+rl/SHA256SUMS.rl
+cluster/sbatch/rp_g0_readout.sbatch
+cluster/sbatch/rp_g0_SHA256SUMS
+
+# --- W2: preflight stages
+rl/rp_preflight.py
+
+# --- W3, W4: submitter
+cluster/rp_g0_submit.py
+
+# --- tests
+tests/test_v12_package.py
+tests/test_rl_integration.py
+tests/test_o_package.py
+tests/test_p_package.py
+tests/test_readout_pipeline.py
